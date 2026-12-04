@@ -1,0 +1,404 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>反応のしくみ｜化学B</title>
+<style>
+:root{color-scheme:dark;--ink:#ecf4ef;--muted:#b3c6bf;--line:#354743;--accent:#115849;--hover:#2c4941;--active:#235849;--surface:#192624;--control:#223633;font:15px/1.6 system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:#101817;color:var(--ink)}
+header{background:#132623;color:white;padding:20px max(20px,calc((100vw - 1210px)/2));display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+header p{margin:0;font-size:.81rem;letter-spacing:.09em;color:#aad1c3}
+h1{margin:1px 0;font-size:clamp(24px,4vw,38px)}
+header a{color:white;border:1px solid #51756b;padding:6px 11px;border-radius:7px;text-decoration:none;font-weight:650}
+header a:hover{background:var(--hover)}
+main{max-width:1250px;margin:auto;padding:20px;display:grid;grid-template-columns:250px minmax(0,1fr);gap:18px;align-items:start}
+nav,article{background:var(--surface);border:1px solid var(--line);border-radius:14px}
+nav{padding:12px}article{padding:16px 20px}
+nav h2{font-size:1rem;margin:0 0 9px}
+nav h3{font-size:.8rem;margin:10px 0 2px;color:#a0d3c0}
+button,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.48;cursor:default}
+button,select{background:var(--control);border:1px solid var(--line);border-radius:7px;padding:4px 8px}
+button:hover:not(:disabled){background:var(--hover)}
+button[aria-current="true"]{background:var(--active);color:#f1fff8}
+nav button{display:flex;justify-content:space-between;gap:6px;width:100%;border:0;text-align:left;font-size:.85rem;padding:4px 6px}
+nav small{color:var(--muted);white-space:nowrap}
+#picker{display:none;width:100%}
+#meta{font-size:.8rem;color:#a0d3c0;font-weight:bold;margin:0}
+#title{margin:3px 0;font-size:clamp(21px,4vw,32px);line-height:1.2}
+#equation{margin:5px 0 12px;font-weight:650;overflow-wrap:anywhere}
+.stage{background:#162320;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.bar,.orbit,.controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px}
+.bar,.orbit{justify-content:space-between;font-size:.8rem;color:var(--muted)}
+.bar{border-bottom:1px solid var(--line)} .orbit{border-top:1px solid var(--line)}
+.orbit[hidden]{display:none}
+.options{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+canvas{width:100%;height:clamp(170px,37vw,380px);display:block;background:radial-gradient(ellipse at 50% 40%,#263b35 0%,#14201e 76%)}
+canvas.orbiting{touch-action:none;cursor:grab}canvas.dragging{cursor:grabbing}
+input[type=range]{accent-color:#6dc7ad}
+#seek{width:100%;margin:8px 0 5px}
+#zoom{width:70px;vertical-align:middle}
+.controls{padding:9px 0 0}
+button[aria-pressed=true],#play{background:var(--accent);border-color:#519283;color:#f1fff8}
+button[aria-pressed=true]:hover,#play:hover{background:#1d6b58}
+#steps{display:flex;gap:5px;flex-wrap:wrap;font-size:.84rem}
+.explain{margin:10px 0 0;padding:10px 12px;background:#1e3430;border-radius:8px}
+.explain h3,.explain p{margin:0}
+.explain h3{font-size:1rem}
+.source{color:var(--muted);font-size:.76rem;margin:10px 0 0}
+:focus-visible{outline:2px solid #ffc18e;outline-offset:2px}
+canvas:focus-visible{outline-offset:-3px}
+@media(max-width:680px){main{display:block;padding:10px}nav{margin-bottom:8px}#picker{display:block}#list{display:none}article{padding:12px}}
+</style>
+<header><div><p>化学B 後半テキスト</p><h1>反応のしくみ</h1></div><a href="chemistry-b-reactions.html" download>HTMLをダウンロード</a></header>
+<main>
+<nav aria-labelledby="nav-title"><h2 id="nav-title">反応を選ぶ</h2><div id="list"></div><select id="picker" aria-labelledby="nav-title"></select></nav>
+<article aria-labelledby="title">
+<p id="meta"></p><h2 id="title"></h2><p id="equation"></p>
+<div class="stage">
+<div class="bar"><span id="count"></span><div class="options">
+<label><input id="arrows" type="checkbox" checked> 電子の矢印</label>
+<button id="mode3" type="button" aria-pressed="true">3D</button><button id="mode2" type="button" aria-pressed="false">2D</button>
+</div></div>
+<canvas id="canvas" class="orbiting" role="img" tabindex="0" aria-describedby="detail"></canvas>
+<div class="orbit" id="orbit"><span>ドラッグ・矢印キーで回転</span><div class="options">
+<label>拡大 <input id="zoom" type="range" min="70" max="150" value="100"></label><button id="view" type="button">視点を戻す</button>
+</div></div>
+</div>
+<div class="controls"><button id="prev" type="button">‹ 前の段階</button><button id="play" type="button">▶ 再生</button><button id="next" type="button">次の段階 ›</button><button id="reset" type="button">最初に戻る</button>
+<label>速度 <select id="speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label></div>
+<input id="seek" type="range" min="0" value="0" step=".01" aria-label="再生位置">
+<div id="steps" role="group" aria-label="反応の段階"></div>
+<div class="explain" aria-live="polite"><h3 id="step-title"></h3><p id="detail"></p></div>
+<p class="source">出典『化学B後半テキスト-1.pdf』。番号はPDFビューアでのページ順です。球は原子や置換基を表します。距離、角度、時間は学習用の模式表現です。橙色の矢印は電子対の移動を示します（LiとFでは電子1個）。</p>
+</article>
+</main>
+<noscript>ブラウザのJavaScriptを有効にすると反応図が表示されます。</noscript>
+<script type="module">
+// A positive third coordinate points out of the diagram.
+const reactions=[];
+function add(category,name,page,equation,base,steps){
+ const atoms={};
+ for(const entry of base.split(';')){
+  const [id,label,x,y,z=0]=entry.trim().split(' ');
+  atoms[id]={label,x:+x,y:+y,z:+z};
+ }
+ const frames=steps.map(([title,desc,links,moves='',arrows=''])=>{
+  for(const entry of moves.split(';').filter(Boolean)){
+   const [id,x,y,z=0,label]=entry.trim().split(' ');
+   Object.assign(atoms[id],{x:+x,y:+y,z:+z, ...(label?{label}:{})});
+  }
+  return {title,desc,atoms:structuredClone(atoms),links:links.split(' ').filter(Boolean),arrows:arrows.split(' ').filter(Boolean)};
+ });
+ reactions.push({category,name,page,equation,frames});
+}
+add('付加','臭素のアンチ付加','22–23','C=C + Br₂ → Br–C–C–Br',
+'a C -54 22;b C 54 22;r R¹ -141 -35;s H -141 79;t R² 141 -35;u H 141 79;p Br 5 -59 92;q Br 112 -65 102',[
+ ['臭素分子が近づく','π電子対がBrへ向かい、Br–Br結合の電子対はもう一方のBrへ移ります。','a=b a-r a-s b-t b-u p-q','','a:b>p p:q>q p>b'],
+ ['ブロモニウムイオン','片方のBrが2個の炭素を橋かけします。Br⁻は反対側から近づきます。','a-b a-r a-s b-t b-u a-p b-p','p 0 12 76 Br⁺;q 143 42 -105 Br⁻','q>b b:p>p'],
+ ['アンチ付加の生成物','橋が開き、2つのBrが反対側に結合します。図を回すと違う面についていることが分かります。','a-b a-r a-s b-t b-u a@p b$q','r -104 -56 -43;s -104 101 -43;t 104 -56 43;u 104 101 43;p -88 22 90 Br;q 88 22 -90 Br']
+]);
+add('付加','プロペンへのHX付加','24','CH₃–CH=CH₂ + H–X → CH₃–CHX–CH₃',
+'a CH -49 12;b CH₂ 67 12;m CH₃ -158 12;h H 97 -61 75;x X 195 -61 82',[
+ ['Hが近づく','π電子対がHに向かい、H–X結合の電子対はXへ移ります。','m-a a=b h-x','','a:b>h h:x>x'],
+ ['第二級カルボカチオン','Hが末端炭素に結合します。中央の炭素が正電荷を持ち、X⁻を引きつけます。','m-a a-b b-h','a -49 12 0 CH⁺;h 110 74 48;x 15 -77 -92 X⁻','x>a'],
+ ['主生成物','Xが中央の炭素に結合します。末端のCH₂と明示したHを合わせるとCH₃です。','m-a a-b b-h a$x','a -49 12 0 CH;x -68 -29 -87 X']
+]);
+add('付加','アルケンのシン水素化','25','C=C + H₂ → H–C–C–H',
+'a C -57 0;b C 57 0;r R¹ -141 -69;s R² -141 69;t R³ 141 -69;u R⁴ 141 69;h H -39 77 121;i H 39 77 121',[
+ ['触媒に吸着','アルケンと水素が金属触媒表面に吸着する様子を示しています。','a=b a-r a-s b-t b-u h-i'],
+ ['水素が近づく','H–H結合が切れ、2つのHが同じ面から近づきます。','a=b a-r a-s b-t b-u','h -58 22 111;i 58 22 111'],
+ ['同じ面に付加','2つのHが同じ面に結合し、C=CはC–Cに変わります。','a-b a-r a-s b-t b-u a@h b@i','h -83 0 87;i 83 0 87;r -107 -75 -41;s -107 75 -41;t 107 -75 -41;u 107 75 -41']
+]);
+add('付加','アルキンのシン水素化','25','R¹–C≡C–R² → cis-アルケン',
+'a C -57 0;b C 57 0;r R¹ -170 0;s R² 170 0;h H -41 58 103;i H 41 58 103',[
+ ['アルキンと水素','三重結合をもつアルキンに、2つのHが同じ面から近づきます。','r-a a#b b-s h-i'],
+ ['シス体ができる','部分水素化がアルケンで止まると、置換基R¹とR²は同じ側に並びます。','r-a a=b b-s a-h b-i','r -120 -80;s 120 -80;h -120 80;i 120 80']
+]);
+add('付加','カルボニルへの求核付加','26','R¹R²C=O → R¹R²C(O⁻)R³ → R¹R²C(OH)R³',
+'a C -45 0;o O 66 0;r R¹ -107 -76;s R² -107 76;n R³ -13 61 130;g MgX 106 91 123;h H 159 -75;w OH₂⁺ 252 -75',[
+ ['カルボニル炭素を攻撃','C–Mg結合の電子対が炭素へ、C=Oのπ電子対が酸素へ移ります。','a=o a-r a-s n-g','h 900 0;w 900 0','n:g>a a:o>o'],
+ ['アルコキシド','新しいC–C結合ができました。O⁻がHを受け取ります。','a-o a-r a-s a@n h-w','n -45 0 95;o 66 0 -32 O⁻;s -107 76 -32;r -107 -76 -32;g 900 0;h 153 -65;w 248 -65','o>h h:w>w'],
+ ['アルコール','酸素にHが結合し、アルコールになります。','a-o a-r a-s a@n o-h','o 66 0 -32 O;h 125 -65;w 248 -65 0 H₂O']
+]);
+add('置換','SN2置換','29–30','Br⁻ + R–Cl → R–Br + Cl⁻',
+'a C 0 0;n Br⁻ -224 0;x Cl 105 0;r H -36 -102;s CH₃ -36 51 86;t Et -36 51 -86',[
+ ['背面攻撃','Br⁻はClの反対側から炭素に近づきます。C–Cl結合の電子対はClに移ります。','a-x a-r a@s a$t','','n>a a:x>x'],
+ ['遷移状態','破線はできかけのC–Br結合と、切れかけのC–Cl結合です。','a~n a~x a-r a@s a$t','r 0 -102;s 0 51 86;t 0 51 -86;n -126 0 0 Brᵟ⁻;x 126 0 0 Clᵟ⁻'],
+ ['立体配置の反転','Brが結合し、Cl⁻が離れます。H・CH₃・Etが反応前と比べて反対側へ反ったことを確認できます。','a-n a-r a@s a$t','r 36 -102;s 36 51 86;t 36 51 -86;n -105 0 0 Br;x 239 0 0 Cl⁻']
+]);
+add('置換','SN1置換','31','R–X → R⁺ → R–OH₂⁺ → R–OH',
+'a C 0 0;x X 0 0 -105;r R¹ 0 -100 34;s R² -87 50 34;t R³ 87 50 34;n O -189 -38 103;h H -240 -90 103;i H -240 15 103;w H₂O 226 92',[
+ ['脱離基が離れる','C–X結合の電子対がXへ移ります。','a$x a-r a@s a$t n-h n-i','','a:x>x'],
+ ['平面状のカルボカチオン','求核剤は平面の表裏どちらからも近づけます。ここでは水が片面から攻撃する経路を示します。','a-r a-s a-t n-h n-i','a 0 0 0 C⁺;r 0 -100;s -87 50;t 87 50;x 234 -54 -116 X⁻;n -34 0 155;h -63 -58 169;i -81 51 166','n>a'],
+ ['水が結合','水の酸素が炭素と結合します。別の水分子がHを受け取ります。','a-r a-s a-t a@n n-h n-i','a 0 0 0 C;r 0 -100 -35;s -87 50 -35;t 87 50 -35;n 0 0 100 O⁺;h -40 -51 137;i -47 56 129;w -130 94 82','w>i n:i>n'],
+ ['アルコール','酸素からHが外れ、アルコールになります。','a-r a-s a-t a@n n-h','n 0 0 100 O;i 900 0;w -130 94 82 H₃O⁺']
+]);
+function aromatic(name,sub,anisole=false){
+ const ring='a=b b-c c=d d-e e=f f-a';
+ add('置換',name,anisole?'33':'32',anisole?'C₆H₅OCH₃ → p-NO₂–C₆H₄–OCH₃':'C₆H₆ + '+sub+'⁺ → C₆H₅'+sub+' + H⁺',
+ 'a C 0 -80;b C 70 -40;c C 70 40;d C 0 80;e C -70 40;f C -70 -40;n '+sub+'⁺ 106 -105 117;h H -24 -136;w B -184 -73'+(anisole?';m OCH₃ 0 150':''),
+ [
+  ['求電子種への攻撃','環のπ電子対が求電子種へ向かいます。'+(sub==='Br'?'触媒により分極した臭素をBr⁺で模式的に示します。':''),ring+' a-h','','a:b>n'],
+  ['σ錯体','Hと置換基が同じ炭素に結合します。正電荷は環内で分散し、その共鳴構造を1つ示します。','a-b b-c c=d d-e e=f f-a a-h a@n','b 70 -40 0 C⁺;a 0 -80 18;n 19 -112 78 '+sub+';h -28 -124 -45','w>h a:h>a:b'],
+  ['芳香族性が戻る','Hが外れてπ結合が戻ります。'+(anisole?'図はパラ位での置換を示しています。':''),ring+' a-n','a 0 -80;b 70 -40 0 C;n 0 -161;h 900 0;w -184 -73 0 BH⁺']
+ ].map(([t,d,l,m,a])=>[t,d,l+(anisole?' d-m':''),m,a]));
+}
+aromatic('ベンゼンの臭素化','Br');
+aromatic('ベンゼンのニトロ化','NO₂');
+aromatic('アニソールのニトロ化','NO₂',true);
+add('脱離','E2脱離','35','B⁻ + H–C–C–X → BH + C=C + X⁻',
+'a C -62 0;b C 62 0;h H -93 -88;x X 93 88;n B⁻ -208 -78;r R¹ -116 53 71;s R² 116 -53 -71',[
+ ['HとXが反対向き','塩基がHを引き抜くのと同時に、π結合ができ、Xが離れます。','a-b a-h b-x a@r b$s','','n>h a:h>a:b b:x>x'],
+ ['アルケン','HとXが外れてC=Cができます。','a=b a-r b-s n-h','h -153 -78;x 183 99 0 X⁻;n -208 -78 0 B;r -126 74;s 126 -74']
+]);
+for(const primary of [true,false]){
+ add('酸化・還元',primary?'第一級アルコールの酸化':'第二級アルコールの酸化','38',primary?'RCH₂OH → RCHO → RCOOH':'R¹R²CHOH → R¹R²C=O',
+ 'a C -35 0;o O 70 0 -34;r R¹ -96 -78 -32;s '+(primary?'H':'R²')+' -96 78 -32;h H -35 0 91;k H 133 -50 8;p OH 900 0',[
+ ['アルコール','酸素についたHと、酸素に隣接する炭素についたHに注目します。','a-o a-r a-s a@h o-k'],
+ [primary?'アルデヒド':'ケトン','Hが2つ失われ、C–O単結合が二重結合になります。','a=o a-r a-s','h 900 0;k 900 0;o 70 0;r -96 -78;s -96 78'],
+ ...(primary?[['カルボン酸','さらに酸化され、アルデヒドのHの位置がOHになります。','a=o a-r a-p','s 900 0;p -96 78']]:[])
+ ]);
+}
+add('酸化・還元','カルボニル化合物の還元','39','R¹R²C=O → R¹R²CH(O⁻) → R¹R²CH(OH)',
+'a C -42 0;o O 61 0;r R¹ -104 -76;s R² -104 76;h H⁻ -7 64 116;p H 151 -63;w OH₂⁺ 242 -63',[
+ ['ヒドリドが移る','ヒドリドに相当するHが炭素に移り、π電子対は酸素へ移ります。','a=o a-r a-s','p 900 0;w 900 0','h>a a:o>o'],
+ ['アルコキシド','O⁻がHを受け取り、アルコールになります。','a-o a-r a-s a@h p-w','o 61 0 -32 O⁻;r -104 -76 -32;s -104 76 -32;h -42 0 90 H;p 151 -63;w 242 -63','o>p p:w>w'],
+ ['アルコール','酸素にHが結合し、中性になります。','a-o a-r a-s a@h o-p','o 61 0 -32 O;p 124 -61;w 242 -63 0 H₂O']
+]);
+add('基礎','イオン結合の形成','4','Li + F → Li⁺ + F⁻',
+'a Li -112 0;b F 112 0;e • -73 -13 20',[
+ ['電子が移る前','移動する電子1個を示しています。','','','e>b'],
+ ['イオンができる','正電荷を持つLi⁺と負電荷を持つF⁻は静電気的に引き合います。','','a -87 0 0 Li⁺;b 87 0 0 F⁻;e 124 -13 20']
+]);
+const ui=Object.fromEntries(Array.from(document.querySelectorAll('[id]'),element=>[element.id,element]));
+const canvas=ui.canvas, ctx=canvas.getContext('2d');
+const startView={yaw:-.52,pitch:.38,zoom:1};
+let camera={...startView}, selected=0, time=0, angle3D=true, playing=false, clock=null, request=0, shown=-1, drag=null;
+const nav=[];
+const units=(token)=>token.split(/([=~#@$-])/);
+const mix=(a,b,t)=>a+(b-a)*t;
+const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
+function stroke(a,b){
+ ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+}
+function points(frameA,frameB,t,project){
+ const result={};
+ for(const [id,from] of Object.entries(frameA.atoms)){
+  const to=frameB.atoms[id];
+  const a=from.x<800,b=to.x<800;
+  const opacity=mix(Number(a),Number(b),t);
+  if(opacity<=0)continue;
+  const start=a?from:to,end=b?to:from;
+  const coords=project({x:mix(start.x,end.x,t),y:mix(start.y,end.y,t),z:mix(start.z,end.z,t)});
+  result[id]={...coords,opacity,label:(t<.5?from:to).label};
+ }
+ return result;
+}
+function projector(){
+ const yaw=angle3D?camera.yaw:.25,pitch=angle3D?camera.pitch:.16;
+ const zoom=angle3D?camera.zoom:1;
+ const cos=Math.cos(yaw),sin=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ return ({x,y,z})=>{
+  const depth=-sin*x+cos*z;
+  return {x:(cos*x+sin*z)*zoom,y:(cp*y-sp*depth)*zoom,z:sp*y+cp*depth};
+ };
+}
+function style(label){
+ if(label==='•')return ['#ffae65','#aa4c2a','#fff0bd',6,'white'];
+ if(/^H(?![₂₃]O)/.test(label))return ['#dce9e5','#8ca6a2','#fff',14,'#183432'];
+ if(/^(Br|Cl|F|X)/.test(label))return ['#3c9274','#1a5946','#adf4ca',21,'white'];
+ if(/^(O|H[₂₃]O)/.test(label))return ['#c05246','#80302f','#ffc5b0',19,'white'];
+ if(/^C/.test(label))return ['#587779','#30494b','#aac4c0',19,'white'];
+ return ['#8a69b1','#553b7a','#e0caf6',19,'white'];
+}
+function drawAtom(atom){
+ const {x,y,opacity,label}=atom;
+ const [middle,dark,light,r,ink]=style(label);
+ ctx.save();ctx.globalAlpha=opacity;ctx.textAlign='center';ctx.textBaseline='middle';
+ const rad=Math.max(r,label.length>2?22:0);
+ ctx.font=`bold ${label.length>3?14:17}px system-ui,sans-serif`;
+ if(angle3D||label==='•'){
+  const g=ctx.createRadialGradient(x-rad*.31,y-rad*.39,0,x,y,rad);
+  g.addColorStop(0,light);g.addColorStop(.64,middle);g.addColorStop(1,dark);
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,rad,0,2*Math.PI);ctx.fill();
+  ctx.fillStyle=ink;
+  if (ink==='white' && label!=='•') {
+   ctx.strokeStyle='#17201fd0';ctx.lineWidth=2;ctx.lineJoin='round';
+   ctx.strokeText(label,x,y,2*rad-3);
+  }
+ }else{
+  const width=ctx.measureText(label).width+10;
+  ctx.fillStyle='#1c2d29';ctx.fillRect(x-width/2,y-11,width,22);
+  ctx.fillStyle=label.startsWith('H')?'#ecf4ef':light;
+ }
+ if(label!=='•')ctx.fillText(label,x,y,2*rad-3);
+ ctx.restore();
+}
+function drawBond(a,b,type,alpha){
+ const dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy);
+ if(length<2||alpha<=0)return;
+ const nx=-dy/length,ny=dx/length;
+ const offset=(fraction,across=0)=>({x:a.x+fraction*dx+across*nx,y:a.y+fraction*dy+across*ny});
+ ctx.save();ctx.globalAlpha=alpha*Math.min(a.opacity,b.opacity);
+ ctx.strokeStyle='#a1beb2';ctx.fillStyle='#a1beb2';
+ ctx.lineWidth=angle3D?6:2.8;ctx.lineCap='round';
+ if(type==='~')ctx.setLineDash([6,7]);
+ if(!angle3D&&type==='@'){
+  const p=offset(1,10),q=offset(1,-10);
+  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.closePath();ctx.fill();
+ }else if(!angle3D&&type==='$'){
+  for(let i=.14;i<=1;i+=.1)stroke(offset(i,-i*10),offset(i,i*10));
+ }else{
+  for(const shift of type==='='?[-4.7,4.7]:type==='#'?[-8,0,8]:[0])stroke(offset(0,shift),offset(1,shift));
+ }
+ ctx.restore();
+}
+function drawArrow(path,atoms,progress){
+ const [from,to]=path.split('>');
+ const locate=ref=>{
+  const [a,b]=ref.split(':').map(id=>atoms[id]);
+  if(!a)return;
+  return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,r:3}:{x:a.x,y:a.y,r:angle3D?style(a.label)[3]+2:14};
+ };
+ const a=locate(from),b=locate(to);
+ if(!a||!b)return;
+ const dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy);
+ if(length<a.r+b.r+3)return;
+ const ex=dx/length,ey=dy/length;
+ const p={x:a.x+a.r*ex,y:a.y+a.r*ey},q={x:b.x-b.r*ex,y:b.y-b.r*ey};
+ const lift=Math.min(39,12+length*.21);
+ const c={x:(p.x+q.x)/2+lift*ey,y:(p.y+q.y)/2-lift*ex};
+ ctx.save();ctx.strokeStyle='#ffad77';ctx.fillStyle='#ffad77';ctx.lineWidth=2.5;
+ ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.quadraticCurveTo(c.x,c.y,q.x,q.y);ctx.stroke();
+ const dir=Math.atan2(q.y-c.y,q.x-c.x);
+ ctx.beginPath();ctx.moveTo(q.x,q.y);
+ for(const k of [-.55,.55])ctx.lineTo(q.x-10*Math.cos(dir+k),q.y-10*Math.sin(dir+k));
+ ctx.closePath();ctx.fill();
+ if(progress>0){
+  const t=Math.min(1,progress),u=1-t;
+  ctx.beginPath();ctx.arc(u*u*p.x+2*u*t*c.x+t*t*q.x,u*u*p.y+2*u*t*c.y+t*t*q.y,4,0,Math.PI*2);ctx.fill();
+ }
+ ctx.restore();
+}
+function render(){
+ const item=reactions[selected], index=Math.floor(time), phase=time-index;
+ const a=item.frames[index],b=item.frames[index+1]??a;
+ const u=clamp((phase-.42)/.58,0,1), t=u*u*(3-2*u);
+ const {width,height}=canvas.getBoundingClientRect(),dpi=devicePixelRatio||1;
+ const w=Math.round(width*dpi),h=Math.round(height*dpi);
+ if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h;}
+ const scale=Math.min(w/630,h/350);
+ ctx.resetTransform();ctx.clearRect(0,0,w,h);
+ ctx.setTransform(scale,0,0,scale,w/2,h/2);
+ const project=projector(), atoms=points(a,b,t,project), commands=[];
+ if(item.name.includes('水素化')&&index<item.frames.length-1){
+  const panel=[[-178,-115],[178,-115],[178,130],[-178,130]].map(([x,y])=>project({x,y,z:143}));
+  ctx.beginPath();panel.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();
+  ctx.fillStyle='#47665b';ctx.globalAlpha=index===item.frames.length-2?.8*(1-t):.8;ctx.fill();ctx.globalAlpha=1;
+ }
+ for(const link of new Set([...a.links,...b.links])){
+  const [p,type,q]=units(link), first=atoms[p],second=atoms[q];
+  if(!first||!second)continue;
+  const alpha=mix(Number(a.links.includes(link)),Number(b.links.includes(link)),t);
+  commands.push({z:(first.z+second.z)/2,draw:()=>drawBond(first,second,type,alpha)});
+ }
+ for(const atom of Object.values(atoms))commands.push({z:angle3D?atom.z+22:Infinity,draw:()=>drawAtom(atom)});
+ commands.sort((a,b)=>a.z-b.z).forEach(command=>command.draw());
+ if(ui.arrows.checked&&t<.74){
+  ctx.globalAlpha=1-t/.74;
+  a.arrows.forEach(path=>drawArrow(path,atoms,phase/.42));
+  ctx.globalAlpha=1;
+ }
+ ui.seek.value=time;
+ ui.prev.disabled=time===0;ui.next.disabled=time===item.frames.length-1;
+ if(shown!==index){
+  shown=index;
+  ui.count.textContent=`段階 ${index+1} / ${item.frames.length}`;
+  ui['step-title'].textContent=a.title;
+  ui.detail.textContent=a.desc;
+  ui.seek.setAttribute('aria-valuetext',a.title);
+  [...ui.steps.children].forEach((button,i)=>button.setAttribute('aria-current',String(i===index)));
+ }
+}
+function stop(){
+ playing=false;clock=null;cancelAnimationFrame(request);ui.play.textContent='▶ 再生';
+}
+function jump(n){
+ stop();time=clamp(n,0,+ui.seek.max);render();
+}
+function tick(now){
+ if(clock!==null)time=Math.min(+ui.seek.max,time+Math.min(60,now-clock)*+ui.speed.value/2650);
+ clock=now;
+ if(time>=+ui.seek.max)stop();
+ render();
+ if(playing)request=requestAnimationFrame(tick);
+}
+function choose(index){
+ selected=index;shown=-1;
+ const item=reactions[index];
+ ui.title.textContent=item.name;
+ ui.meta.textContent=item.category+' ／ PDF p. '+item.page;
+ ui.equation.textContent=item.equation;
+ canvas.setAttribute('aria-label',item.name+'の模式図');
+ ui.picker.value=index;
+ nav.forEach((button,i)=>button.setAttribute('aria-current',String(i===index)));
+ ui.seek.max=item.frames.length-1;
+ ui.steps.replaceChildren(...item.frames.map(({title},i)=>{
+  const button=document.createElement('button');
+  button.textContent=title;button.onclick=()=>jump(i);return button;
+ }));
+ jump(0);
+}
+for(const category of new Set(reactions.map(item=>item.category))){
+ const heading=document.createElement('h3'),options=document.createElement('optgroup');
+ heading.textContent=options.label=category;ui.list.append(heading);
+ reactions.forEach((item,i)=>{
+  if(item.category!==category)return;
+  const btn=document.createElement('button'),small=document.createElement('small');
+  small.textContent='p. '+item.page;btn.append(item.name,small);
+  btn.onclick=()=>choose(i);nav[i]=btn;ui.list.append(btn);
+  options.append(new Option(item.name,i));
+ });
+ ui.picker.append(options);
+}
+ui.picker.onchange=()=>choose(+ui.picker.value);
+ui.seek.oninput=()=>jump(+ui.seek.value);
+ui.reset.onclick=()=>jump(0);
+ui.prev.onclick=()=>jump(Math.ceil(time)-1);
+ui.next.onclick=()=>jump(Math.floor(time)+1);
+ui.arrows.onchange=render;
+ui.play.onclick=()=>{
+ if(playing){stop();return;}
+ if(time>=+ui.seek.max)time=0;
+ playing=true;ui.play.textContent='Ⅱ 一時停止';render();request=requestAnimationFrame(tick);
+};
+function mode(on){
+ angle3D=on;ui.orbit.hidden=!on;canvas.tabIndex=on?0:-1;
+ canvas.classList.toggle('orbiting',on);ui.mode3.setAttribute('aria-pressed',String(on));ui.mode2.setAttribute('aria-pressed',String(!on));render();
+}
+ui.mode3.onclick=()=>mode(true);ui.mode2.onclick=()=>mode(false);
+ui.zoom.oninput=()=>{camera.zoom=+ui.zoom.value/100;render();};
+ui.view.onclick=()=>{camera={...startView};ui.zoom.value=100;render();};
+function rotate(dx,dy){
+ camera.yaw=(camera.yaw+dx)%(2*Math.PI);
+ camera.pitch=clamp(camera.pitch+dy,-Math.PI/2,Math.PI/2);render();
+}
+canvas.onpointerdown=event=>{
+ if(!angle3D||event.button!==0||drag)return;
+ drag={id:event.pointerId,x:event.clientX,y:event.clientY};canvas.setPointerCapture(event.pointerId);
+ canvas.classList.add('dragging');
+};
+canvas.onpointermove=event=>{
+ if(drag?.id!==event.pointerId)return;
+ rotate((event.clientX-drag.x)*.01,(event.clientY-drag.y)*.01);
+ drag.x=event.clientX;drag.y=event.clientY;
+};
+canvas.onlostpointercapture=event=>{if(drag?.id===event.pointerId){drag=null;canvas.classList.remove('dragging');}};
+const keys={ArrowLeft:[-.16,0],ArrowRight:[.16,0],ArrowUp:[0,-.16],ArrowDown:[0,.16]};
+canvas.onkeydown=event=>{
+ if(!angle3D||!Object.hasOwn(keys,event.key))return;
+ event.preventDefault();rotate(...keys[event.key]);
+};
+new ResizeObserver(render).observe(canvas);
+choose(0);
+</script></html>
